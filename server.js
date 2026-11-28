@@ -1,0 +1,32 @@
+import express from "express";
+import cors from "cors";
+import "dotenv/config";
+
+import authRoutes from "./routes/auth.js";
+import turfRoutes from "./routes/turfs.js";
+import slotRoutes from "./routes/slots.js";
+import bookingRoutes from "./routes/bookings.js";
+import adminRoutes from "./routes/admin.js";
+
+const app = express();
+
+app.use(cors());
+app.use(express.json());
+
+app.get("/", (req, res) => {
+  res.json({
+    success: true,
+    message: "Turf Booking API is running"
+  });
+});
+
+app.use("/api/auth", authRoutes);
+app.use("/api/turfs", turfRoutes);
+app.use("/api/slots", slotRoutes);
+app.use("/api/bookings", bookingRoutes);
+
+const PORT = process.env.PORT || 5000;
+
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});

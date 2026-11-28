@@ -1,0 +1,100 @@
+import { sql } from "../db.js";
+
+export async function createSlots(req, res) {
+  try {
+    const {
+      turf_id,
+      court_id,
+      slot_date,
+      start_time,
+      end_time,
+      price
+    } = req.body;
+
+    const [court] = await sql`
+      SELECT c.id
+      FROM turf_courts c
+      JOIN turfs t ON t.id = c.turf_id
+      JOIN owner_profiles op ON op.id = t.owner_id
+      WHERE c.id = ${court_id}
+      AND t.id = ${turf_id}
+      AND op.user_id = ${req.user.id}
+    `;
+
+    if (!court) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only add slots to your own turf"
+      });
+    }
+
+    const [slot] = await sql`
+      INSERT INTO turf_slots (
+        turf_id,
+        court_id,
+        slot_date,
+        start_time,
+        end_time,
+        price,
+        status
+      )
+      VALUES (
+        ${turf_id},
+        ${court_id},
+        ${slot_date},
+        ${start_time},
+        ${end_time},
+        ${price},
+        'available'
+      )
+      RETURNING *
+    `;
+
+    res.status(201).json({
+      success: true,
+      message: "Slot created successfully",
+      slot
+    });
+  } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({
+        success: false,
+        message: "This slot already exists"
+      });
+    }
+
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      message: "Server error"
+    });
+  }
+}
+
+export async function getAvailableSlots(req, res) {
+  try {
+    const { turf_id, court_id, date } = req.query;
+
+    const slots = await sql`
+      SELECT *
+      FROM turf_slots
+      WHERE turf_id = ${turf_id}
+      AND court_id = ${court_id}
+      AND slot_date = ${date}
+      AND status = 'available'
+      ORDER BY start_time ASC
+    `;
+
+    res.json({
+      success: true,
+      count: slots.length,
+      slots
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      message: "Server error"
+    });
+  }
+}
