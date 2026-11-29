@@ -13,11 +13,17 @@ import upload from "../middleware/upload.js";
 
 const router = Router();
 
-// Public routes
+// Public: browse all turfs
 router.get("/", getTurfs);
+
+// Owner: get turfs belonging to logged-in owner
+// MUST come before /:id
+router.get("/my", protect, ownerOnly, getMyTurfs);
+
+// Public: get one turf by ID
 router.get("/:id", getTurfById);
 
-// Owner routes
+// Owner: create turf with photo upload
 router.post(
   "/",
   protect,
@@ -26,9 +32,10 @@ router.post(
   createTurf
 );
 
+// Owner: create court
 router.post("/courts", protect, ownerOnly, createCourt);
-router.get("/my", protect, ownerOnly, getMyTurfs);
 
+// Owner: update turf
 router.patch(
   "/:id",
   protect,
@@ -37,6 +44,7 @@ router.patch(
   updateTurf
 );
 
+// Owner: delete turf
 router.delete("/:id", protect, ownerOnly, deleteTurf);
 
 export default router;
