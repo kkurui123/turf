@@ -6,9 +6,13 @@ import {
   createCourt,
   getMyTurfs,
   updateTurf,
-  deleteTurf
+  deleteTurf,
+  getPendingTurfs,
+  approveTurf,
+  rejectTurf
 } from "../controllers/turfController.js";
 import { protect, ownerOnly } from "../middleware/auth.js";
+import { adminOnly } from "../middleware/admin.js";
 import upload from "../middleware/upload.js";
 
 const router = Router();
@@ -19,6 +23,30 @@ router.get("/", getTurfs);
 // Owner: get turfs belonging to logged-in owner
 // MUST come before /:id
 router.get("/my", protect, ownerOnly, getMyTurfs);
+
+// Admin: get pending turfs
+router.get(
+  "/admin/pending",
+  protect,
+  adminOnly,
+  getPendingTurfs
+);
+
+// Admin: approve turf
+router.patch(
+  "/admin/:id/approve",
+  protect,
+  adminOnly,
+  approveTurf
+);
+
+// Admin: reject turf
+router.patch(
+  "/admin/:id/reject",
+  protect,
+  adminOnly,
+  rejectTurf
+);
 
 // Public: get one turf by ID
 router.get("/:id", getTurfById);

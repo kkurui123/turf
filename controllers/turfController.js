@@ -165,7 +165,7 @@ export async function getTurfs(req, res) {
 }
 
 // =========================================
-// GET ONE TURF BY ID
+// GET ONE APPROVED TURF BY ID
 // GET /api/turfs/:id
 // Access: Public
 // =========================================
@@ -435,6 +435,111 @@ export async function deleteTurf(req, res) {
     });
   } catch (error) {
     console.error(error);
+
+    res.status(500).json({
+      success: false,
+      message: "Server error"
+    });
+  }
+}
+
+// =========================================
+// GET PENDING TURFS
+// GET /api/turfs/admin/pending
+// Access: Admin only
+// =========================================
+export async function getPendingTurfs(req, res) {
+  try {
+    const turfs = await sql`
+      SELECT
+        t.*,
+        op.business_name,
+        op.contact_phone
+      FROM turfs t
+      JOIN owner_profiles op ON op.id = t.owner_id
+      WHERE t.status = 'pending'
+      ORDER BY t.created_at DESC
+    `;
+
+    res.json({
+      success: true,
+      count: turfs.length,
+      turfs
+    });
+  } catch (error) {
+    console.error("Get pending turfs error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Server error"
+    });
+  }
+}
+
+// =========================================
+// APPROVE A TURF
+// PATCH /api/turfs/admin/:id/approve
+// Access: Admin only
+// =========================================
+export async function approveTurf(req, res) {
+  try {
+    const [turf] = await sql`
+      UPDATE turfs
+      SET status = 'approved'
+      WHERE id = ${req.params.id}
+      RETURNING *
+    `;
+
+    if (!turf) {
+      return res.status(404).json({
+        success: false,
+        message: "Turf not found"
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Turf approved successfully",
+      turf
+    });
+  } catch (error) {
+    console.error("Approve turf error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Server error"
+    });
+  }
+}
+
+// =========================================
+// REJECT A TURF
+// PATCH /api/turfs/admin/:id/reject
+// Access: Admin only
+// =========================================
+export async function rejectTurf(req, res) {
+  try {
+    const [turf] = await sql`
+      UPDATE turfs
+      SET status = 'rejected'
+      WHERE id = ${req.params.id}
+      RETURNING *
+    `;
+
+    if (!turf) {
+      return res.status(404).json({
+        success: false,
+        message: "Turf not found"
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Turf rejected successfully",
+      turf
+    });
+  } catch (error) {
+    console.error("Reject turf error:", error);
 
     res.status(500).json({
       success: false,
