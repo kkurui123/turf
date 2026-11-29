@@ -1,13 +1,12 @@
 import express from "express";
-import { pool } from "../db.js";
+import { sql } from "../db.js";
 import { protect, ownerOnly } from "../middleware/auth.js";
 
 const router = express.Router();
 
 router.get("/turfs", protect, ownerOnly, async (req, res, next) => {
   try {
-    const result = await pool.query(
-      `
+    const turfs = await sql`
       SELECT
         id,
         name,
@@ -17,15 +16,13 @@ router.get("/turfs", protect, ownerOnly, async (req, res, next) => {
         image_url,
         created_at
       FROM turfs
-      WHERE owner_id = $1
+      WHERE owner_id = ${req.user.id}
       ORDER BY created_at DESC
-      `,
-      [req.user.id]
-    );
+    `;
 
     res.json({
       success: true,
-      turfs: result.rows
+      turfs
     });
   } catch (error) {
     next(error);
