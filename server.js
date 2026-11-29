@@ -26,6 +26,7 @@ app.use("/api/turfs", turfRoutes);
 app.use("/api/slots", slotRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/owner", ownerRoutes);
 
 const PORT = process.env.PORT || 5000;
 
