@@ -1,10 +1,10 @@
 import express from "express";
 import pool from "../db.js";
-import { authenticate, requireOwner } from "../middleware/auth.js";
+import { protect, ownerOnly } from "../middleware/auth.js";
 
 const router = express.Router();
 
-router.get("/turfs", authenticate, requireOwner, async (req, res, next) => {
+router.get("/turfs", protect, ownerOnly, async (req, res, next) => {
   try {
     const result = await pool.query(
       `
@@ -24,6 +24,7 @@ router.get("/turfs", authenticate, requireOwner, async (req, res, next) => {
     );
 
     res.json({
+      success: true,
       turfs: result.rows
     });
   } catch (error) {
