@@ -336,7 +336,7 @@ router.patch(
       `;
 
       await sql`
-        UPDATE courts
+        UPDATE turf_courts
         SET is_active = FALSE
         WHERE turf_id = ${id}
       `;
@@ -347,7 +347,7 @@ router.patch(
           is_active = FALSE,
           status = 'inactive'
         WHERE court_id IN (
-          SELECT id FROM courts WHERE turf_id = ${id}
+          SELECT id FROM turf_courts WHERE turf_id = ${id}
         )
       `;
 
@@ -438,12 +438,12 @@ router.delete("/turfs/:id", protect, ownerOnly, async (req, res, next) => {
     await sql`
       DELETE FROM turf_slots
       WHERE court_id IN (
-        SELECT id FROM courts WHERE turf_id = ${id}
+        SELECT id FROM turf_courts WHERE turf_id = ${id}
       )
     `;
 
     await sql`
-      DELETE FROM courts
+      DELETE FROM turf_courts
       WHERE turf_id = ${id}
     `;
 
@@ -487,13 +487,12 @@ router.get(
         SELECT
           c.id,
           c.turf_id,
-          c.name,
+          c.court_name,
           c.sport_type,
           c.capacity,
-          c.price_per_hour,
           c.is_active,
           c.created_at
-        FROM courts c
+        FROM turf_courts c
         JOIN turfs t ON t.id = c.turf_id
         WHERE c.turf_id = ${turfId}
         AND t.owner_id = ${ownerId}
@@ -523,15 +522,14 @@ router.put("/courts/:id", protect, ownerOnly, async (req, res, next) => {
 
     const { id } = req.params;
     const {
-      name,
+      court_name,
       sport_type,
-      capacity,
-      price_per_hour
+      capacity
     } = req.body;
 
     const existing = await sql`
       SELECT c.id
-      FROM courts c
+      FROM turf_courts c
       JOIN turfs t ON t.id = c.turf_id
       WHERE c.id = ${id}
       AND t.owner_id = ${ownerId}
@@ -545,12 +543,11 @@ router.put("/courts/:id", protect, ownerOnly, async (req, res, next) => {
     }
 
     const updated = await sql`
-      UPDATE courts
+      UPDATE turf_courts
       SET
-        name = COALESCE(${name || null}, name),
+        court_name = COALESCE(${court_name || null}, court_name),
         sport_type = COALESCE(${sport_type || null}, sport_type),
-        capacity = COALESCE(${capacity || null}, capacity),
-        price_per_hour = COALESCE(${price_per_hour || null}, price_per_hour)
+        capacity = COALESCE(${capacity || null}, capacity)
       WHERE id = ${id}
       RETURNING *
     `;
@@ -584,7 +581,7 @@ router.patch(
 
       const existing = await sql`
         SELECT c.id
-        FROM courts c
+        FROM turf_courts c
         JOIN turfs t ON t.id = c.turf_id
         WHERE c.id = ${id}
         AND t.owner_id = ${ownerId}
@@ -598,7 +595,7 @@ router.patch(
       }
 
       await sql`
-        UPDATE courts
+        UPDATE turf_courts
         SET is_active = FALSE
         WHERE id = ${id}
       `;
@@ -640,7 +637,7 @@ router.patch(
 
       const existing = await sql`
         SELECT c.id
-        FROM courts c
+        FROM turf_courts c
         JOIN turfs t ON t.id = c.turf_id
         WHERE c.id = ${id}
         AND t.owner_id = ${ownerId}
@@ -654,7 +651,7 @@ router.patch(
       }
 
       await sql`
-        UPDATE courts
+        UPDATE turf_courts
         SET is_active = TRUE
         WHERE id = ${id}
       `;
@@ -684,7 +681,7 @@ router.delete("/courts/:id", protect, ownerOnly, async (req, res, next) => {
 
     const existing = await sql`
       SELECT c.id
-      FROM courts c
+      FROM turf_courts c
       JOIN turfs t ON t.id = c.turf_id
       WHERE c.id = ${id}
       AND t.owner_id = ${ownerId}
@@ -703,7 +700,7 @@ router.delete("/courts/:id", protect, ownerOnly, async (req, res, next) => {
     `;
 
     await sql`
-      DELETE FROM courts
+      DELETE FROM turf_courts
       WHERE id = ${id}
     `;
 
@@ -749,7 +746,7 @@ router.get(
           s.is_active,
           s.created_at
         FROM turf_slots s
-        JOIN courts c ON c.id = s.court_id
+        JOIN turf_courts c ON c.id = s.court_id
         JOIN turfs t ON t.id = c.turf_id
         WHERE s.court_id = ${courtId}
         AND t.owner_id = ${ownerId}
@@ -788,7 +785,7 @@ router.put("/slots/:id", protect, ownerOnly, async (req, res, next) => {
     const existing = await sql`
       SELECT s.id
       FROM turf_slots s
-      JOIN courts c ON c.id = s.court_id
+      JOIN turf_courts c ON c.id = s.court_id
       JOIN turfs t ON t.id = c.turf_id
       WHERE s.id = ${id}
       AND t.owner_id = ${ownerId}
@@ -842,7 +839,7 @@ router.patch(
       const existing = await sql`
         SELECT s.id
         FROM turf_slots s
-        JOIN courts c ON c.id = s.court_id
+        JOIN turf_courts c ON c.id = s.court_id
         JOIN turfs t ON t.id = c.turf_id
         WHERE s.id = ${id}
         AND t.owner_id = ${ownerId}
@@ -893,7 +890,7 @@ router.patch(
       const existing = await sql`
         SELECT s.id
         FROM turf_slots s
-        JOIN courts c ON c.id = s.court_id
+        JOIN turf_courts c ON c.id = s.court_id
         JOIN turfs t ON t.id = c.turf_id
         WHERE s.id = ${id}
         AND t.owner_id = ${ownerId}
@@ -940,7 +937,7 @@ router.delete("/slots/:id", protect, ownerOnly, async (req, res, next) => {
     const existing = await sql`
       SELECT s.id
       FROM turf_slots s
-      JOIN courts c ON c.id = s.court_id
+      JOIN turf_courts c ON c.id = s.court_id
       JOIN turfs t ON t.id = c.turf_id
       WHERE s.id = ${id}
       AND t.owner_id = ${ownerId}
