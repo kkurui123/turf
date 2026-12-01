@@ -137,8 +137,11 @@ export async function bookSlot(req, res) {
       });
     }
 
+    const bookingCode = `TB-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
     const [booking] = await sql`
       INSERT INTO bookings (
+        booking_code,
         user_id,
         turf_id,
         court_id,
@@ -148,6 +151,7 @@ export async function bookSlot(req, res) {
         total_amount
       )
       VALUES (
+        ${bookingCode},
         ${req.user.id},
         ${slot.turf_id},
         ${slot.court_id},
