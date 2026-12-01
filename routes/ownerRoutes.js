@@ -343,9 +343,7 @@ router.patch(
 
       await sql`
         UPDATE turf_slots
-        SET
-          is_active = FALSE,
-          status = 'inactive'
+        SET status = 'inactive'
         WHERE court_id IN (
           SELECT id FROM turf_courts WHERE turf_id = ${id}
         )
@@ -602,9 +600,7 @@ router.patch(
 
       await sql`
         UPDATE turf_slots
-        SET
-          is_active = FALSE,
-          status = 'inactive'
+        SET status = 'inactive'
         WHERE court_id = ${id}
       `;
 
@@ -743,7 +739,6 @@ router.get(
           s.end_time,
           s.price,
           s.status,
-          s.is_active,
           s.created_at
         FROM turf_slots s
         JOIN turf_courts c ON c.id = s.court_id
@@ -854,9 +849,7 @@ router.patch(
 
       await sql`
         UPDATE turf_slots
-        SET
-          is_active = FALSE,
-          status = 'inactive'
+        SET status = 'inactive'
         WHERE id = ${id}
       `;
 
@@ -905,9 +898,7 @@ router.patch(
 
       await sql`
         UPDATE turf_slots
-        SET
-          is_active = TRUE,
-          status = 'available'
+        SET status = 'available'
         WHERE id = ${id}
       `;
 
