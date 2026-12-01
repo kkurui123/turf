@@ -8,6 +8,7 @@ import slotRoutes from "./routes/slots.js";
 import bookingRoutes from "./routes/bookings.js";
 import adminRoutes from "./routes/admin.js";
 import ownerRoutes from "./routes/ownerRoutes.js";
+import courtRoutes from "./routes/courts.js";
 
 const app = express();
 
