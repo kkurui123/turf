@@ -1,8 +1,48 @@
 import express from "express";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
 import { sql } from "../db.js";
 import { protect, ownerOnly } from "../middleware/auth.js";
 
 const router = express.Router();
+
+/* =========================
+   PHOTO UPLOAD SETUP
+========================= */
+
+const uploadFolder = path.join(process.cwd(), "uploads");
+
+if (!fs.existsSync(uploadFolder)) {
+  fs.mkdirSync(uploadFolder, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination(req, file, cb) {
+    cb(null, uploadFolder);
+  },
+  filename(req, file, cb) {
+    const uniqueName = `${Date.now()}-${Math.round(
+      Math.random() * 1000000000
+    )}${path.extname(file.originalname)}`;
+
+    cb(null, uniqueName);
+  }
+});
+
+const upload = multer({
+  storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024
+  },
+  fileFilter(req, file, cb) {
+    if (file.mimetype.startsWith("image/")) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only image files are allowed"));
+    }
+  }
+});
 
 /* =========================
    TURFS
@@ -39,32 +79,78 @@ router.get("/turfs", protect, ownerOnly, async (req, res, next) => {
   }
 });
 
-router.post("/turfs", protect, ownerOnly, async (req, res, next) => {
-  try {
-    const {
-      name,
-      description,
-      address,
-      city,
-      area,
-      sport_types,
-      amenities,
-      photos,
-      rules,
-      status
-    } = req.body;
+router.post(
+  "/turfs",
+  protect,
+  ownerOnly,
+  upload.array("photos", 6),
+  async (req, res, next) => {
+    try {
+      const {
+        name,
+        description,
+        address,
+        city,
+        area,
+        rules,
+        status
+      } = req.body;
 
-    if (!name || !address || !city) {
-      return res.status(400).json({
-        success: false,
-        message: "Turf name, address and city are required"
-      });
-    }
+      const sportTypes = (req.body.sport_types || "")
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
 
-    const turfs = await sql`
-      INSERT INTO turfs
-        (
-          owner_id,
+      const amenities = (req.body.amenities || "")
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
+
+      const backendUrl =
+        process.env.BACKEND_URL || "https://turf-ga2c.onrender.com";
+
+      const photos = (req.files || []).map(
+        (file) => `${backendUrl}/uploads/${file.filename}`
+      );
+
+      if (!name || !address || !city) {
+        return res.status(400).json({
+          success: false,
+          message: "Turf name, address and city are required"
+        });
+      }
+
+      const turfs = await sql`
+        INSERT INTO turfs
+          (
+            owner_id,
+            name,
+            description,
+            address,
+            city,
+            area,
+            sport_types,
+            amenities,
+            photos,
+            rules,
+            status
+          )
+        VALUES
+          (
+            ${req.user.id},
+            ${name},
+            ${description || null},
+            ${address},
+            ${city},
+            ${area || null},
+            ${JSON.stringify(sportTypes)}::jsonb,
+            ${JSON.stringify(amenities)}::jsonb,
+            ${JSON.stringify(photos)}::jsonb,
+            ${rules || null},
+            ${status || "active"}
+          )
+        RETURNING
+          id,
           name,
           description,
           address,
@@ -74,113 +160,101 @@ router.post("/turfs", protect, ownerOnly, async (req, res, next) => {
           amenities,
           photos,
           rules,
-          status
-        )
-      VALUES
-        (
-          ${req.user.id},
-          ${name},
-          ${description || null},
-          ${address},
-          ${city},
-          ${area || null},
-          ${JSON.stringify(sport_types || [])}::jsonb,
-          ${JSON.stringify(amenities || [])}::jsonb,
-          ${JSON.stringify(photos || [])}::jsonb,
-          ${rules || null},
-          ${status || "active"}
-        )
-      RETURNING
-        id,
+          status,
+          created_at
+      `;
+
+      res.status(201).json({
+        success: true,
+        message: "Turf added successfully",
+        turf: turfs[0]
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.put(
+  "/turfs/:id",
+  protect,
+  ownerOnly,
+  upload.array("photos", 6),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const {
         name,
         description,
         address,
         city,
         area,
-        sport_types,
-        amenities,
-        photos,
         rules,
-        status,
-        created_at
-    `;
+        status
+      } = req.body;
 
-    res.status(201).json({
-      success: true,
-      message: "Turf added successfully",
-      turf: turfs[0]
-    });
-  } catch (error) {
-    next(error);
-  }
-});
+      const sportTypes = (req.body.sport_types || "")
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
 
-router.put("/turfs/:id", protect, ownerOnly, async (req, res, next) => {
-  try {
-    const { id } = req.params;
-    const {
-      name,
-      description,
-      address,
-      city,
-      area,
-      sport_types,
-      amenities,
-      photos,
-      rules,
-      status
-    } = req.body;
+      const amenities = (req.body.amenities || "")
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
 
-    const existing = await sql`
-      SELECT id
-      FROM turfs
-      WHERE id = ${id}
-      AND owner_id = ${req.user.id}
-    `;
+      const backendUrl =
+        process.env.BACKEND_URL || "https://turf-ga2c.onrender.com";
 
-    if (existing.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "Turf not found or not owned by you"
+      const newPhotos = (req.files || []).map(
+        (file) => `${backendUrl}/uploads/${file.filename}`
+      );
+
+      const existing = await sql`
+        SELECT id, photos
+        FROM turfs
+        WHERE id = ${id}
+        AND owner_id = ${req.user.id}
+      `;
+
+      if (existing.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Turf not found or not owned by you"
+        });
+      }
+
+      const oldPhotos = existing[0].photos || [];
+      const photos = [...oldPhotos, ...newPhotos];
+
+      const updated = await sql`
+        UPDATE turfs
+        SET
+          name = COALESCE(${name || null}, name),
+          description = COALESCE(${description || null}, description),
+          address = COALESCE(${address || null}, address),
+          city = COALESCE(${city || null}, city),
+          area = COALESCE(${area || null}, area),
+          sport_types = ${JSON.stringify(sportTypes)}::jsonb,
+          amenities = ${JSON.stringify(amenities)}::jsonb,
+          photos = ${JSON.stringify(photos)}::jsonb,
+          rules = COALESCE(${rules || null}, rules),
+          status = COALESCE(${status || null}, status)
+        WHERE id = ${id}
+        AND owner_id = ${req.user.id}
+        RETURNING *
+      `;
+
+      res.json({
+        success: true,
+        message: "Turf updated successfully",
+        turf: updated[0]
       });
+    } catch (error) {
+      next(error);
     }
-
-    const updated = await sql`
-      UPDATE turfs
-      SET
-        name = COALESCE(${name || null}, name),
-        description = COALESCE(${description || null}, description),
-        address = COALESCE(${address || null}, address),
-        city = COALESCE(${city || null}, city),
-        area = COALESCE(${area || null}, area),
-        sport_types = COALESCE(
-          ${sport_types ? sql`${JSON.stringify(sport_types)}::jsonb` : null},
-          sport_types
-        ),
-        amenities = COALESCE(
-          ${amenities ? sql`${JSON.stringify(amenities)}::jsonb` : null},
-          amenities
-        ),
-        photos = COALESCE(
-          ${photos ? sql`${JSON.stringify(photos)}::jsonb` : null},
-          photos
-        ),
-        rules = COALESCE(${rules || null}, rules),
-        status = COALESCE(${status || null}, status)
-      WHERE id = ${id}
-      AND owner_id = ${req.user.id}
-      RETURNING *
-    `;
-
-    res.json({
-      success: true,
-      message: "Turf updated successfully",
-      turf: updated[0]
-    });
-  } catch (error) {
-    next(error);
   }
-});
+);
 
 router.patch(
   "/turfs/:id/deactivate",
@@ -323,35 +397,40 @@ router.delete("/turfs/:id", protect, ownerOnly, async (req, res, next) => {
    COURTS
 ========================= */
 
-router.get("/turfs/:turfId/courts", protect, ownerOnly, async (req, res, next) => {
-  try {
-    const { turfId } = req.params;
+router.get(
+  "/turfs/:turfId/courts",
+  protect,
+  ownerOnly,
+  async (req, res, next) => {
+    try {
+      const { turfId } = req.params;
 
-    const courts = await sql`
-      SELECT
-        c.id,
-        c.turf_id,
-        c.name,
-        c.sport_type,
-        c.capacity,
-        c.price_per_hour,
-        c.is_active,
-        c.created_at
-      FROM courts c
-      JOIN turfs t ON t.id = c.turf_id
-      WHERE c.turf_id = ${turfId}
-      AND t.owner_id = ${req.user.id}
-      ORDER BY c.created_at DESC
-    `;
+      const courts = await sql`
+        SELECT
+          c.id,
+          c.turf_id,
+          c.name,
+          c.sport_type,
+          c.capacity,
+          c.price_per_hour,
+          c.is_active,
+          c.created_at
+        FROM courts c
+        JOIN turfs t ON t.id = c.turf_id
+        WHERE c.turf_id = ${turfId}
+        AND t.owner_id = ${req.user.id}
+        ORDER BY c.created_at DESC
+      `;
 
-    res.json({
-      success: true,
-      courts
-    });
-  } catch (error) {
-    next(error);
+      res.json({
+        success: true,
+        courts
+      });
+    } catch (error) {
+      next(error);
+    }
   }
-});
+);
 
 router.put("/courts/:id", protect, ownerOnly, async (req, res, next) => {
   try {
@@ -527,37 +606,42 @@ router.delete("/courts/:id", protect, ownerOnly, async (req, res, next) => {
    TIME SLOTS
 ========================= */
 
-router.get("/courts/:courtId/slots", protect, ownerOnly, async (req, res, next) => {
-  try {
-    const { courtId } = req.params;
+router.get(
+  "/courts/:courtId/slots",
+  protect,
+  ownerOnly,
+  async (req, res, next) => {
+    try {
+      const { courtId } = req.params;
 
-    const slots = await sql`
-      SELECT
-        s.id,
-        s.court_id,
-        s.slot_date,
-        s.start_time,
-        s.end_time,
-        s.price,
-        s.status,
-        s.is_active,
-        s.created_at
-      FROM turf_slots s
-      JOIN courts c ON c.id = s.court_id
-      JOIN turfs t ON t.id = c.turf_id
-      WHERE s.court_id = ${courtId}
-      AND t.owner_id = ${req.user.id}
-      ORDER BY s.slot_date ASC, s.start_time ASC
-    `;
+      const slots = await sql`
+        SELECT
+          s.id,
+          s.court_id,
+          s.slot_date,
+          s.start_time,
+          s.end_time,
+          s.price,
+          s.status,
+          s.is_active,
+          s.created_at
+        FROM turf_slots s
+        JOIN courts c ON c.id = s.court_id
+        JOIN turfs t ON t.id = c.turf_id
+        WHERE s.court_id = ${courtId}
+        AND t.owner_id = ${req.user.id}
+        ORDER BY s.slot_date ASC, s.start_time ASC
+      `;
 
-    res.json({
-      success: true,
-      slots
-    });
-  } catch (error) {
-    next(error);
+      res.json({
+        success: true,
+        slots
+      });
+    } catch (error) {
+      next(error);
+    }
   }
-});
+);
 
 router.put("/slots/:id", protect, ownerOnly, async (req, res, next) => {
   try {
