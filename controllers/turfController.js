@@ -111,7 +111,7 @@ export async function createTurf(req, res) {
 }
 
 // =========================================
-// GET ALL APPROVED TURFS
+// GET ALL PUBLIC TURFS
 // GET /api/turfs
 // Access: Public
 // =========================================
@@ -126,7 +126,7 @@ export async function getTurfs(req, res) {
         op.contact_phone
       FROM turfs t
       JOIN owner_profiles op ON op.id = t.owner_id
-      WHERE t.status = 'approved'
+      WHERE t.status IN ('approved', 'active')
     `;
 
     if (city) {
@@ -165,7 +165,7 @@ export async function getTurfs(req, res) {
 }
 
 // =========================================
-// GET ONE APPROVED TURF BY ID
+// GET ONE PUBLIC TURF BY ID
 // GET /api/turfs/:id
 // Access: Public
 // =========================================
@@ -179,7 +179,7 @@ export async function getTurfById(req, res) {
       FROM turfs t
       JOIN owner_profiles op ON op.id = t.owner_id
       WHERE t.id = ${req.params.id}
-      AND t.status = 'approved'
+      AND t.status IN ('approved', 'active')
     `;
 
     if (!turf) {
@@ -273,7 +273,7 @@ export async function createCourt(req, res) {
 
     res.status(500).json({
       success: false,
-      message: "Server error"
+      message: error.message || "Server error"
     });
   }
 }
@@ -472,7 +472,7 @@ export async function deleteTurf(req, res) {
 
     res.status(500).json({
       success: false,
-      message: "Server error"
+      message: error.message || "Server error"
     });
   }
 }
