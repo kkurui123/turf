@@ -45,11 +45,35 @@ const upload = multer({
 });
 
 /* =========================
+   OWNER PROFILE HELPER
+========================= */
+
+async function getOwnerProfileId(userId) {
+  const owner = await sql`
+    SELECT id
+    FROM owner_profiles
+    WHERE user_id = ${userId}
+    LIMIT 1
+  `;
+
+  return owner[0]?.id || null;
+}
+
+/* =========================
    TURFS
 ========================= */
 
 router.get("/turfs", protect, ownerOnly, async (req, res, next) => {
   try {
+    const ownerId = await getOwnerProfileId(req.user.id);
+
+    if (!ownerId) {
+      return res.status(403).json({
+        success: false,
+        message: "Owner profile not found"
+      });
+    }
+
     const turfs = await sql`
       SELECT
         id,
@@ -66,7 +90,7 @@ router.get("/turfs", protect, ownerOnly, async (req, res, next) => {
         review_count,
         created_at
       FROM turfs
-      WHERE owner_id = ${req.user.id}
+      WHERE owner_id = ${ownerId}
       ORDER BY created_at DESC
     `;
 
@@ -86,6 +110,15 @@ router.post(
   upload.array("photos", 6),
   async (req, res, next) => {
     try {
+      const ownerId = await getOwnerProfileId(req.user.id);
+
+      if (!ownerId) {
+        return res.status(403).json({
+          success: false,
+          message: "Owner profile not found"
+        });
+      }
+
       const {
         name,
         description,
@@ -137,7 +170,7 @@ router.post(
           )
         VALUES
           (
-            ${req.user.id},
+            ${ownerId},
             ${name},
             ${description || null},
             ${address},
@@ -182,6 +215,15 @@ router.put(
   upload.array("photos", 6),
   async (req, res, next) => {
     try {
+      const ownerId = await getOwnerProfileId(req.user.id);
+
+      if (!ownerId) {
+        return res.status(403).json({
+          success: false,
+          message: "Owner profile not found"
+        });
+      }
+
       const { id } = req.params;
       const {
         name,
@@ -214,7 +256,7 @@ router.put(
         SELECT id, photos
         FROM turfs
         WHERE id = ${id}
-        AND owner_id = ${req.user.id}
+        AND owner_id = ${ownerId}
       `;
 
       if (existing.length === 0) {
@@ -241,7 +283,7 @@ router.put(
           rules = COALESCE(${rules || null}, rules),
           status = COALESCE(${status || null}, status)
         WHERE id = ${id}
-        AND owner_id = ${req.user.id}
+        AND owner_id = ${ownerId}
         RETURNING *
       `;
 
@@ -262,13 +304,22 @@ router.patch(
   ownerOnly,
   async (req, res, next) => {
     try {
+      const ownerId = await getOwnerProfileId(req.user.id);
+
+      if (!ownerId) {
+        return res.status(403).json({
+          success: false,
+          message: "Owner profile not found"
+        });
+      }
+
       const { id } = req.params;
 
       const existing = await sql`
         SELECT id
         FROM turfs
         WHERE id = ${id}
-        AND owner_id = ${req.user.id}
+        AND owner_id = ${ownerId}
       `;
 
       if (existing.length === 0) {
@@ -316,13 +367,22 @@ router.patch(
   ownerOnly,
   async (req, res, next) => {
     try {
+      const ownerId = await getOwnerProfileId(req.user.id);
+
+      if (!ownerId) {
+        return res.status(403).json({
+          success: false,
+          message: "Owner profile not found"
+        });
+      }
+
       const { id } = req.params;
 
       const existing = await sql`
         SELECT id
         FROM turfs
         WHERE id = ${id}
-        AND owner_id = ${req.user.id}
+        AND owner_id = ${ownerId}
       `;
 
       if (existing.length === 0) {
@@ -350,13 +410,22 @@ router.patch(
 
 router.delete("/turfs/:id", protect, ownerOnly, async (req, res, next) => {
   try {
+    const ownerId = await getOwnerProfileId(req.user.id);
+
+    if (!ownerId) {
+      return res.status(403).json({
+        success: false,
+        message: "Owner profile not found"
+      });
+    }
+
     const { id } = req.params;
 
     const existing = await sql`
       SELECT id
       FROM turfs
       WHERE id = ${id}
-      AND owner_id = ${req.user.id}
+      AND owner_id = ${ownerId}
     `;
 
     if (existing.length === 0) {
@@ -381,7 +450,7 @@ router.delete("/turfs/:id", protect, ownerOnly, async (req, res, next) => {
     await sql`
       DELETE FROM turfs
       WHERE id = ${id}
-      AND owner_id = ${req.user.id}
+      AND owner_id = ${ownerId}
     `;
 
     res.json({
@@ -403,6 +472,15 @@ router.get(
   ownerOnly,
   async (req, res, next) => {
     try {
+      const ownerId = await getOwnerProfileId(req.user.id);
+
+      if (!ownerId) {
+        return res.status(403).json({
+          success: false,
+          message: "Owner profile not found"
+        });
+      }
+
       const { turfId } = req.params;
 
       const courts = await sql`
@@ -418,7 +496,7 @@ router.get(
         FROM courts c
         JOIN turfs t ON t.id = c.turf_id
         WHERE c.turf_id = ${turfId}
-        AND t.owner_id = ${req.user.id}
+        AND t.owner_id = ${ownerId}
         ORDER BY c.created_at DESC
       `;
 
@@ -434,6 +512,15 @@ router.get(
 
 router.put("/courts/:id", protect, ownerOnly, async (req, res, next) => {
   try {
+    const ownerId = await getOwnerProfileId(req.user.id);
+
+    if (!ownerId) {
+      return res.status(403).json({
+        success: false,
+        message: "Owner profile not found"
+      });
+    }
+
     const { id } = req.params;
     const {
       name,
@@ -447,7 +534,7 @@ router.put("/courts/:id", protect, ownerOnly, async (req, res, next) => {
       FROM courts c
       JOIN turfs t ON t.id = c.turf_id
       WHERE c.id = ${id}
-      AND t.owner_id = ${req.user.id}
+      AND t.owner_id = ${ownerId}
     `;
 
     if (existing.length === 0) {
@@ -484,6 +571,15 @@ router.patch(
   ownerOnly,
   async (req, res, next) => {
     try {
+      const ownerId = await getOwnerProfileId(req.user.id);
+
+      if (!ownerId) {
+        return res.status(403).json({
+          success: false,
+          message: "Owner profile not found"
+        });
+      }
+
       const { id } = req.params;
 
       const existing = await sql`
@@ -491,7 +587,7 @@ router.patch(
         FROM courts c
         JOIN turfs t ON t.id = c.turf_id
         WHERE c.id = ${id}
-        AND t.owner_id = ${req.user.id}
+        AND t.owner_id = ${ownerId}
       `;
 
       if (existing.length === 0) {
@@ -531,6 +627,15 @@ router.patch(
   ownerOnly,
   async (req, res, next) => {
     try {
+      const ownerId = await getOwnerProfileId(req.user.id);
+
+      if (!ownerId) {
+        return res.status(403).json({
+          success: false,
+          message: "Owner profile not found"
+        });
+      }
+
       const { id } = req.params;
 
       const existing = await sql`
@@ -538,7 +643,7 @@ router.patch(
         FROM courts c
         JOIN turfs t ON t.id = c.turf_id
         WHERE c.id = ${id}
-        AND t.owner_id = ${req.user.id}
+        AND t.owner_id = ${ownerId}
       `;
 
       if (existing.length === 0) {
@@ -566,6 +671,15 @@ router.patch(
 
 router.delete("/courts/:id", protect, ownerOnly, async (req, res, next) => {
   try {
+    const ownerId = await getOwnerProfileId(req.user.id);
+
+    if (!ownerId) {
+      return res.status(403).json({
+        success: false,
+        message: "Owner profile not found"
+      });
+    }
+
     const { id } = req.params;
 
     const existing = await sql`
@@ -573,7 +687,7 @@ router.delete("/courts/:id", protect, ownerOnly, async (req, res, next) => {
       FROM courts c
       JOIN turfs t ON t.id = c.turf_id
       WHERE c.id = ${id}
-      AND t.owner_id = ${req.user.id}
+      AND t.owner_id = ${ownerId}
     `;
 
     if (existing.length === 0) {
@@ -612,6 +726,15 @@ router.get(
   ownerOnly,
   async (req, res, next) => {
     try {
+      const ownerId = await getOwnerProfileId(req.user.id);
+
+      if (!ownerId) {
+        return res.status(403).json({
+          success: false,
+          message: "Owner profile not found"
+        });
+      }
+
       const { courtId } = req.params;
 
       const slots = await sql`
@@ -629,7 +752,7 @@ router.get(
         JOIN courts c ON c.id = s.court_id
         JOIN turfs t ON t.id = c.turf_id
         WHERE s.court_id = ${courtId}
-        AND t.owner_id = ${req.user.id}
+        AND t.owner_id = ${ownerId}
         ORDER BY s.slot_date ASC, s.start_time ASC
       `;
 
@@ -645,6 +768,15 @@ router.get(
 
 router.put("/slots/:id", protect, ownerOnly, async (req, res, next) => {
   try {
+    const ownerId = await getOwnerProfileId(req.user.id);
+
+    if (!ownerId) {
+      return res.status(403).json({
+        success: false,
+        message: "Owner profile not found"
+      });
+    }
+
     const { id } = req.params;
     const {
       slot_date,
@@ -659,7 +791,7 @@ router.put("/slots/:id", protect, ownerOnly, async (req, res, next) => {
       JOIN courts c ON c.id = s.court_id
       JOIN turfs t ON t.id = c.turf_id
       WHERE s.id = ${id}
-      AND t.owner_id = ${req.user.id}
+      AND t.owner_id = ${ownerId}
     `;
 
     if (existing.length === 0) {
@@ -696,6 +828,15 @@ router.patch(
   ownerOnly,
   async (req, res, next) => {
     try {
+      const ownerId = await getOwnerProfileId(req.user.id);
+
+      if (!ownerId) {
+        return res.status(403).json({
+          success: false,
+          message: "Owner profile not found"
+        });
+      }
+
       const { id } = req.params;
 
       const existing = await sql`
@@ -704,7 +845,7 @@ router.patch(
         JOIN courts c ON c.id = s.court_id
         JOIN turfs t ON t.id = c.turf_id
         WHERE s.id = ${id}
-        AND t.owner_id = ${req.user.id}
+        AND t.owner_id = ${ownerId}
       `;
 
       if (existing.length === 0) {
@@ -738,6 +879,15 @@ router.patch(
   ownerOnly,
   async (req, res, next) => {
     try {
+      const ownerId = await getOwnerProfileId(req.user.id);
+
+      if (!ownerId) {
+        return res.status(403).json({
+          success: false,
+          message: "Owner profile not found"
+        });
+      }
+
       const { id } = req.params;
 
       const existing = await sql`
@@ -746,7 +896,7 @@ router.patch(
         JOIN courts c ON c.id = s.court_id
         JOIN turfs t ON t.id = c.turf_id
         WHERE s.id = ${id}
-        AND t.owner_id = ${req.user.id}
+        AND t.owner_id = ${ownerId}
       `;
 
       if (existing.length === 0) {
@@ -776,6 +926,15 @@ router.patch(
 
 router.delete("/slots/:id", protect, ownerOnly, async (req, res, next) => {
   try {
+    const ownerId = await getOwnerProfileId(req.user.id);
+
+    if (!ownerId) {
+      return res.status(403).json({
+        success: false,
+        message: "Owner profile not found"
+      });
+    }
+
     const { id } = req.params;
 
     const existing = await sql`
@@ -784,7 +943,7 @@ router.delete("/slots/:id", protect, ownerOnly, async (req, res, next) => {
       JOIN courts c ON c.id = s.court_id
       JOIN turfs t ON t.id = c.turf_id
       WHERE s.id = ${id}
-      AND t.owner_id = ${req.user.id}
+      AND t.owner_id = ${ownerId}
     `;
 
     if (existing.length === 0) {
