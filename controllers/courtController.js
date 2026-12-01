@@ -140,40 +140,46 @@ export async function bookSlot(req, res) {
     const bookingCode = `TB-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     const [booking] = await sql`
-  INSERT INTO bookings (
-    booking_code,
-    user_id,
-    turf_id,
-    court_id,
-    slot_id,
-    booking_date,
-    start_time,
-    end_time,
-    total_amount
-  )
-  VALUES (
-    ${bookingCode},
-    ${req.user.id},
-    ${slot.turf_id},
-    ${slot.court_id},
-    ${slot.id},
-    ${slot.slot_date},
-    ${slot.start_time},
-    ${slot.end_time},
-    ${slot.price}
-  )
-  RETURNING *
-`;
+      INSERT INTO bookings (
+        booking_code,
+        user_id,
+        turf_id,
+        court_id,
+        slot_id,
+        booking_date,
+        start_time,
+        end_time,
+        total_amount,
+        payment_method,
+        payment_status,
+        booking_status
+      )
+      VALUES (
+        ${bookingCode},
+        ${req.user.id},
+        ${slot.turf_id},
+        ${slot.court_id},
+        ${slot.id},
+        ${slot.slot_date},
+        ${slot.start_time},
+        ${slot.end_time},
+        ${slot.price},
+        'online',
+        'pending',
+        'pending'
+      )
+      RETURNING *
+    `;
 
     await sql`
       UPDATE turf_slots
-      SET status = 'booked'
+      SET status = 'pending'
       WHERE id = ${time_slot_id}
     `;
 
     res.status(201).json({
       success: true,
-      message: "Booking successful",
+      message: "Booking created. Complete payment to confirm.",
       booking
     });
   } catch (error) {

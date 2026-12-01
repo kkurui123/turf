@@ -9,6 +9,7 @@ import bookingRoutes from "./routes/bookings.js";
 import adminRoutes from "./routes/admin.js";
 import ownerRoutes from "./routes/ownerRoutes.js";
 import courtRoutes from "./routes/courts.js";
+import paymentRoutes from "./routes/payments.js";
 
 const app = express();
 
@@ -29,6 +30,7 @@ app.use("/api/courts", courtRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/owner", ownerRoutes);
+app.use("/api/payments", paymentRoutes);
 
 app.use((req, res) => {
   res.status(404).json({
