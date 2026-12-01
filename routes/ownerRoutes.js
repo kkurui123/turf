@@ -4,6 +4,10 @@ import { protect, ownerOnly } from "../middleware/auth.js";
 
 const router = express.Router();
 
+/* =========================
+   TURFS
+========================= */
+
 router.get("/turfs", protect, ownerOnly, async (req, res, next) => {
   try {
     const turfs = await sql`
@@ -105,6 +109,615 @@ router.post("/turfs", protect, ownerOnly, async (req, res, next) => {
       success: true,
       message: "Turf added successfully",
       turf: turfs[0]
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/turfs/:id", protect, ownerOnly, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const {
+      name,
+      description,
+      address,
+      city,
+      area,
+      sport_types,
+      amenities,
+      photos,
+      rules,
+      status
+    } = req.body;
+
+    const existing = await sql`
+      SELECT id
+      FROM turfs
+      WHERE id = ${id}
+      AND owner_id = ${req.user.id}
+    `;
+
+    if (existing.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Turf not found or not owned by you"
+      });
+    }
+
+    const updated = await sql`
+      UPDATE turfs
+      SET
+        name = COALESCE(${name || null}, name),
+        description = COALESCE(${description || null}, description),
+        address = COALESCE(${address || null}, address),
+        city = COALESCE(${city || null}, city),
+        area = COALESCE(${area || null}, area),
+        sport_types = COALESCE(
+          ${sport_types ? sql`${JSON.stringify(sport_types)}::jsonb` : null},
+          sport_types
+        ),
+        amenities = COALESCE(
+          ${amenities ? sql`${JSON.stringify(amenities)}::jsonb` : null},
+          amenities
+        ),
+        photos = COALESCE(
+          ${photos ? sql`${JSON.stringify(photos)}::jsonb` : null},
+          photos
+        ),
+        rules = COALESCE(${rules || null}, rules),
+        status = COALESCE(${status || null}, status)
+      WHERE id = ${id}
+      AND owner_id = ${req.user.id}
+      RETURNING *
+    `;
+
+    res.json({
+      success: true,
+      message: "Turf updated successfully",
+      turf: updated[0]
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch(
+  "/turfs/:id/deactivate",
+  protect,
+  ownerOnly,
+  async (req, res, next) => {
+    try {
+      const { id } = req.params;
+
+      const existing = await sql`
+        SELECT id
+        FROM turfs
+        WHERE id = ${id}
+        AND owner_id = ${req.user.id}
+      `;
+
+      if (existing.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Turf not found or not owned by you"
+        });
+      }
+
+      await sql`
+        UPDATE turfs
+        SET status = 'inactive'
+        WHERE id = ${id}
+      `;
+
+      await sql`
+        UPDATE courts
+        SET is_active = FALSE
+        WHERE turf_id = ${id}
+      `;
+
+      await sql`
+        UPDATE turf_slots
+        SET
+          is_active = FALSE,
+          status = 'inactive'
+        WHERE court_id IN (
+          SELECT id FROM courts WHERE turf_id = ${id}
+        )
+      `;
+
+      res.json({
+        success: true,
+        message: "Turf deactivated successfully"
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.patch(
+  "/turfs/:id/activate",
+  protect,
+  ownerOnly,
+  async (req, res, next) => {
+    try {
+      const { id } = req.params;
+
+      const existing = await sql`
+        SELECT id
+        FROM turfs
+        WHERE id = ${id}
+        AND owner_id = ${req.user.id}
+      `;
+
+      if (existing.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Turf not found or not owned by you"
+        });
+      }
+
+      await sql`
+        UPDATE turfs
+        SET status = 'active'
+        WHERE id = ${id}
+      `;
+
+      res.json({
+        success: true,
+        message: "Turf activated successfully"
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.delete("/turfs/:id", protect, ownerOnly, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const existing = await sql`
+      SELECT id
+      FROM turfs
+      WHERE id = ${id}
+      AND owner_id = ${req.user.id}
+    `;
+
+    if (existing.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Turf not found or not owned by you"
+      });
+    }
+
+    await sql`
+      DELETE FROM turf_slots
+      WHERE court_id IN (
+        SELECT id FROM courts WHERE turf_id = ${id}
+      )
+    `;
+
+    await sql`
+      DELETE FROM courts
+      WHERE turf_id = ${id}
+    `;
+
+    await sql`
+      DELETE FROM turfs
+      WHERE id = ${id}
+      AND owner_id = ${req.user.id}
+    `;
+
+    res.json({
+      success: true,
+      message: "Turf deleted permanently"
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/* =========================
+   COURTS
+========================= */
+
+router.get("/turfs/:turfId/courts", protect, ownerOnly, async (req, res, next) => {
+  try {
+    const { turfId } = req.params;
+
+    const courts = await sql`
+      SELECT
+        c.id,
+        c.turf_id,
+        c.name,
+        c.sport_type,
+        c.capacity,
+        c.price_per_hour,
+        c.is_active,
+        c.created_at
+      FROM courts c
+      JOIN turfs t ON t.id = c.turf_id
+      WHERE c.turf_id = ${turfId}
+      AND t.owner_id = ${req.user.id}
+      ORDER BY c.created_at DESC
+    `;
+
+    res.json({
+      success: true,
+      courts
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/courts/:id", protect, ownerOnly, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const {
+      name,
+      sport_type,
+      capacity,
+      price_per_hour
+    } = req.body;
+
+    const existing = await sql`
+      SELECT c.id
+      FROM courts c
+      JOIN turfs t ON t.id = c.turf_id
+      WHERE c.id = ${id}
+      AND t.owner_id = ${req.user.id}
+    `;
+
+    if (existing.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Court not found or not owned by you"
+      });
+    }
+
+    const updated = await sql`
+      UPDATE courts
+      SET
+        name = COALESCE(${name || null}, name),
+        sport_type = COALESCE(${sport_type || null}, sport_type),
+        capacity = COALESCE(${capacity || null}, capacity),
+        price_per_hour = COALESCE(${price_per_hour || null}, price_per_hour)
+      WHERE id = ${id}
+      RETURNING *
+    `;
+
+    res.json({
+      success: true,
+      message: "Court updated successfully",
+      court: updated[0]
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch(
+  "/courts/:id/deactivate",
+  protect,
+  ownerOnly,
+  async (req, res, next) => {
+    try {
+      const { id } = req.params;
+
+      const existing = await sql`
+        SELECT c.id
+        FROM courts c
+        JOIN turfs t ON t.id = c.turf_id
+        WHERE c.id = ${id}
+        AND t.owner_id = ${req.user.id}
+      `;
+
+      if (existing.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Court not found or not owned by you"
+        });
+      }
+
+      await sql`
+        UPDATE courts
+        SET is_active = FALSE
+        WHERE id = ${id}
+      `;
+
+      await sql`
+        UPDATE turf_slots
+        SET
+          is_active = FALSE,
+          status = 'inactive'
+        WHERE court_id = ${id}
+      `;
+
+      res.json({
+        success: true,
+        message: "Court deactivated successfully"
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.patch(
+  "/courts/:id/activate",
+  protect,
+  ownerOnly,
+  async (req, res, next) => {
+    try {
+      const { id } = req.params;
+
+      const existing = await sql`
+        SELECT c.id
+        FROM courts c
+        JOIN turfs t ON t.id = c.turf_id
+        WHERE c.id = ${id}
+        AND t.owner_id = ${req.user.id}
+      `;
+
+      if (existing.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Court not found or not owned by you"
+        });
+      }
+
+      await sql`
+        UPDATE courts
+        SET is_active = TRUE
+        WHERE id = ${id}
+      `;
+
+      res.json({
+        success: true,
+        message: "Court activated successfully"
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.delete("/courts/:id", protect, ownerOnly, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const existing = await sql`
+      SELECT c.id
+      FROM courts c
+      JOIN turfs t ON t.id = c.turf_id
+      WHERE c.id = ${id}
+      AND t.owner_id = ${req.user.id}
+    `;
+
+    if (existing.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Court not found or not owned by you"
+      });
+    }
+
+    await sql`
+      DELETE FROM turf_slots
+      WHERE court_id = ${id}
+    `;
+
+    await sql`
+      DELETE FROM courts
+      WHERE id = ${id}
+    `;
+
+    res.json({
+      success: true,
+      message: "Court deleted permanently"
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/* =========================
+   TIME SLOTS
+========================= */
+
+router.get("/courts/:courtId/slots", protect, ownerOnly, async (req, res, next) => {
+  try {
+    const { courtId } = req.params;
+
+    const slots = await sql`
+      SELECT
+        s.id,
+        s.court_id,
+        s.slot_date,
+        s.start_time,
+        s.end_time,
+        s.price,
+        s.status,
+        s.is_active,
+        s.created_at
+      FROM turf_slots s
+      JOIN courts c ON c.id = s.court_id
+      JOIN turfs t ON t.id = c.turf_id
+      WHERE s.court_id = ${courtId}
+      AND t.owner_id = ${req.user.id}
+      ORDER BY s.slot_date ASC, s.start_time ASC
+    `;
+
+    res.json({
+      success: true,
+      slots
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/slots/:id", protect, ownerOnly, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const {
+      slot_date,
+      start_time,
+      end_time,
+      price
+    } = req.body;
+
+    const existing = await sql`
+      SELECT s.id
+      FROM turf_slots s
+      JOIN courts c ON c.id = s.court_id
+      JOIN turfs t ON t.id = c.turf_id
+      WHERE s.id = ${id}
+      AND t.owner_id = ${req.user.id}
+    `;
+
+    if (existing.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Time slot not found or not owned by you"
+      });
+    }
+
+    const updated = await sql`
+      UPDATE turf_slots
+      SET
+        slot_date = COALESCE(${slot_date || null}, slot_date),
+        start_time = COALESCE(${start_time || null}, start_time),
+        end_time = COALESCE(${end_time || null}, end_time),
+        price = COALESCE(${price || null}, price)
+      WHERE id = ${id}
+      RETURNING *
+    `;
+
+    res.json({
+      success: true,
+      message: "Time slot updated successfully",
+      slot: updated[0]
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch(
+  "/slots/:id/deactivate",
+  protect,
+  ownerOnly,
+  async (req, res, next) => {
+    try {
+      const { id } = req.params;
+
+      const existing = await sql`
+        SELECT s.id
+        FROM turf_slots s
+        JOIN courts c ON c.id = s.court_id
+        JOIN turfs t ON t.id = c.turf_id
+        WHERE s.id = ${id}
+        AND t.owner_id = ${req.user.id}
+      `;
+
+      if (existing.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Time slot not found or not owned by you"
+        });
+      }
+
+      await sql`
+        UPDATE turf_slots
+        SET
+          is_active = FALSE,
+          status = 'inactive'
+        WHERE id = ${id}
+      `;
+
+      res.json({
+        success: true,
+        message: "Time slot deactivated successfully"
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.patch(
+  "/slots/:id/activate",
+  protect,
+  ownerOnly,
+  async (req, res, next) => {
+    try {
+      const { id } = req.params;
+
+      const existing = await sql`
+        SELECT s.id
+        FROM turf_slots s
+        JOIN courts c ON c.id = s.court_id
+        JOIN turfs t ON t.id = c.turf_id
+        WHERE s.id = ${id}
+        AND t.owner_id = ${req.user.id}
+      `;
+
+      if (existing.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Time slot not found or not owned by you"
+        });
+      }
+
+      await sql`
+        UPDATE turf_slots
+        SET
+          is_active = TRUE,
+          status = 'available'
+        WHERE id = ${id}
+      `;
+
+      res.json({
+        success: true,
+        message: "Time slot activated successfully"
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.delete("/slots/:id", protect, ownerOnly, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const existing = await sql`
+      SELECT s.id
+      FROM turf_slots s
+      JOIN courts c ON c.id = s.court_id
+      JOIN turfs t ON t.id = c.turf_id
+      WHERE s.id = ${id}
+      AND t.owner_id = ${req.user.id}
+    `;
+
+    if (existing.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Time slot not found or not owned by you"
+      });
+    }
+
+    await sql`
+      DELETE FROM turf_slots
+      WHERE id = ${id}
+    `;
+
+    res.json({
+      success: true,
+      message: "Time slot deleted permanently"
     });
   } catch (error) {
     next(error);
