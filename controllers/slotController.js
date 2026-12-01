@@ -84,19 +84,16 @@ export async function getAvailableSlots(req, res) {
 
     const slots = await sql`
       SELECT
-        ts.*,
+        *,
         CASE
-          WHEN b.id IS NULL THEN false
+          WHEN status = 'available' THEN false
           ELSE true
         END AS is_booked
-      FROM turf_slots ts
-      LEFT JOIN bookings b
-        ON b.time_slot_id = ts.id
-        AND b.status = 'confirmed'
-      WHERE ts.turf_id = ${turf_id}
-      AND ts.court_id = ${court_id}
-      AND ts.slot_date = ${date}
-      ORDER BY ts.start_time ASC
+      FROM turf_slots
+      WHERE turf_id = ${turf_id}
+      AND court_id = ${court_id}
+      AND slot_date = ${date}
+      ORDER BY start_time ASC
     `;
 
     res.json({

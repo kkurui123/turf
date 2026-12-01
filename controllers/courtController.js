@@ -98,123 +98,6 @@ export async function getCourtsByTurf(req, res) {
 }
 
 // =========================================
-// CREATE TIME SLOTS
-// POST /api/courts/:courtId/slots
-// Access: Owner only
-// =========================================
-export async function createTimeSlot(req, res) {
-  try {
-    const {
-      slot_date,
-      start_time,
-      end_time,
-      price_per_slot
-    } = req.body;
-
-    if (!slot_date || !start_time || !end_time || !price_per_slot) {
-      return res.status(400).json({
-        success: false,
-        message: "Date, start time, end time and price are required"
-      });
-    }
-
-    const [court] = await sql`
-      SELECT c.id
-      FROM turf_courts c
-      JOIN turfs t ON t.id = c.turf_id
-      JOIN owner_profiles op ON op.id = t.owner_id
-      WHERE c.id = ${req.params.courtId}
-      AND op.user_id = ${req.user.id}
-    `;
-
-    if (!court) {
-      return res.status(403).json({
-        success: false,
-        message: "You can only add slots to your own court"
-      });
-    }
-
-    const [slot] = await sql`
-      INSERT INTO time_slots (
-        court_id,
-        slot_date,
-        start_time,
-        end_time,
-        price_per_slot
-      )
-      VALUES (
-        ${req.params.courtId},
-        ${slot_date},
-        ${start_time},
-        ${end_time},
-        ${price_per_slot}
-      )
-      RETURNING *
-    `;
-
-    res.status(201).json({
-      success: true,
-      message: "Time slot added successfully",
-      slot
-    });
-  } catch (error) {
-    console.error("Create time slot error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Server error"
-    });
-  }
-}
-
-// =========================================
-// GET TIME SLOTS
-// GET /api/courts/:courtId/slots?date=YYYY-MM-DD
-// Access: Public
-// =========================================
-export async function getTimeSlots(req, res) {
-  try {
-    const { date } = req.query;
-
-    if (!date) {
-      return res.status(400).json({
-        success: false,
-        message: "Date is required"
-      });
-    }
-
-    const slots = await sql`
-      SELECT
-        ts.*,
-        CASE
-          WHEN b.id IS NULL THEN true
-          ELSE false
-        END AS is_booked
-      FROM time_slots ts
-      LEFT JOIN bookings b
-        ON b.time_slot_id = ts.id
-        AND b.status = 'confirmed'
-      WHERE ts.court_id = ${req.params.courtId}
-      AND ts.slot_date = ${date}
-      ORDER BY ts.start_time ASC
-    `;
-
-    res.json({
-      success: true,
-      count: slots.length,
-      slots
-    });
-  } catch (error) {
-    console.error("Get time slots error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Server error"
-    });
-  }
-}
-
-// =========================================
 // BOOK A TIME SLOT
 // POST /api/courts/:courtId/book
 // Access: Logged-in user
@@ -234,7 +117,7 @@ export async function bookSlot(req, res) {
       SELECT
         ts.*,
         c.turf_id
-      FROM time_slots ts
+      FROM turf_slots ts
       JOIN turf_courts c ON c.id = ts.court_id
       WHERE ts.id = ${time_slot_id}
       AND ts.court_id = ${req.params.courtId}
@@ -247,14 +130,7 @@ export async function bookSlot(req, res) {
       });
     }
 
-    const [existingBooking] = await sql`
-      SELECT id
-      FROM bookings
-      WHERE time_slot_id = ${time_slot_id}
-      AND status = 'confirmed'
-    `;
-
-    if (existingBooking) {
+    if (slot.status !== "available") {
       return res.status(409).json({
         success: false,
         message: "This slot has already been booked"
@@ -266,7 +142,6 @@ export async function bookSlot(req, res) {
         user_id,
         turf_id,
         court_id,
-        time_slot_id,
         booking_date,
         start_time,
         end_time,
@@ -277,19 +152,18 @@ export async function bookSlot(req, res) {
         ${req.user.id},
         ${slot.turf_id},
         ${slot.court_id},
-        ${slot.id},
         ${slot.slot_date},
         ${slot.start_time},
         ${slot.end_time},
-        ${slot.price_per_slot},
+        ${slot.price},
         'confirmed'
       )
       RETURNING *
     `;
 
     await sql`
-      UPDATE time_slots
-      SET is_available = false
+      UPDATE turf_slots
+      SET status = 'booked'
       WHERE id = ${time_slot_id}
     `;
 
@@ -300,13 +174,6 @@ export async function bookSlot(req, res) {
     });
   } catch (error) {
     console.error("Booking error:", error);
-
-    if (error.code === "23505") {
-      return res.status(409).json({
-        success: false,
-        message: "This slot has already been booked"
-      });
-    }
 
     res.status(500).json({
       success: false,
