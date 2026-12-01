@@ -145,8 +145,7 @@ export async function bookSlot(req, res) {
         booking_date,
         start_time,
         end_time,
-        total_amount,
-        status
+        total_amount
       )
       VALUES (
         ${req.user.id},
@@ -155,8 +154,7 @@ export async function bookSlot(req, res) {
         ${slot.slot_date},
         ${slot.start_time},
         ${slot.end_time},
-        ${slot.price},
-        'confirmed'
+        ${slot.price}
       )
       RETURNING *
     `;
