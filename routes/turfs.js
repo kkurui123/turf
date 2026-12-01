@@ -30,13 +30,28 @@ router.get("/my", protect, ownerOnly, getMyTurfs);
 router.get("/courts/my", protect, ownerOnly, getMyCourts);
 
 // Admin: get pending turfs
-router.get("/admin/pending", protect, adminOnly, getPendingTurfs);
+router.get(
+  "/admin/pending",
+  protect,
+  adminOnly,
+  getPendingTurfs
+);
 
 // Admin: approve turf
-router.patch("/admin/:id/approve", protect, adminOnly, approveTurf);
+router.patch(
+  "/admin/:id/approve",
+  protect,
+  adminOnly,
+  approveTurf
+);
 
 // Admin: reject turf
-router.patch("/admin/:id/reject", protect, adminOnly, rejectTurf);
+router.patch(
+  "/admin/:id/reject",
+  protect,
+  adminOnly,
+  rejectTurf
+);
 
 // Public: get one turf by ID
 router.get("/:id", getTurfById);
