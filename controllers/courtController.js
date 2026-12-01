@@ -140,28 +140,30 @@ export async function bookSlot(req, res) {
     const bookingCode = `TB-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     const [booking] = await sql`
-      INSERT INTO bookings (
-        booking_code,
-        user_id,
-        turf_id,
-        court_id,
-        booking_date,
-        start_time,
-        end_time,
-        total_amount
-      )
-      VALUES (
-        ${bookingCode},
-        ${req.user.id},
-        ${slot.turf_id},
-        ${slot.court_id},
-        ${slot.slot_date},
-        ${slot.start_time},
-        ${slot.end_time},
-        ${slot.price}
-      )
-      RETURNING *
-    `;
+  INSERT INTO bookings (
+    booking_code,
+    user_id,
+    turf_id,
+    court_id,
+    slot_id,
+    booking_date,
+    start_time,
+    end_time,
+    total_amount
+  )
+  VALUES (
+    ${bookingCode},
+    ${req.user.id},
+    ${slot.turf_id},
+    ${slot.court_id},
+    ${slot.id},
+    ${slot.slot_date},
+    ${slot.start_time},
+    ${slot.end_time},
+    ${slot.price}
+  )
+  RETURNING *
+`;
 
     await sql`
       UPDATE turf_slots
