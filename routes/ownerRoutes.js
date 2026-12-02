@@ -433,6 +433,23 @@ router.delete("/turfs/:id", protect, ownerOnly, async (req, res, next) => {
       });
     }
 
+    const [booking] = await sql`
+      SELECT b.id
+      FROM bookings b
+      JOIN turf_slots s ON s.id = b.slot_id
+      JOIN turf_courts c ON c.id = s.court_id
+      WHERE c.turf_id = ${id}
+      LIMIT 1
+    `;
+
+    if (booking) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This turf has bookings and cannot be deleted. Deactivate it instead."
+      });
+    }
+
     await sql`
       DELETE FROM turf_slots
       WHERE court_id IN (
@@ -690,6 +707,22 @@ router.delete("/courts/:id", protect, ownerOnly, async (req, res, next) => {
       });
     }
 
+    const [booking] = await sql`
+      SELECT b.id
+      FROM bookings b
+      JOIN turf_slots s ON s.id = b.slot_id
+      WHERE s.court_id = ${id}
+      LIMIT 1
+    `;
+
+    if (booking) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This court has bookings and cannot be deleted. Deactivate it instead."
+      });
+    }
+
     await sql`
       DELETE FROM turf_slots
       WHERE court_id = ${id}
@@ -938,6 +971,21 @@ router.delete("/slots/:id", protect, ownerOnly, async (req, res, next) => {
       return res.status(404).json({
         success: false,
         message: "Time slot not found or not owned by you"
+      });
+    }
+
+    const [booking] = await sql`
+      SELECT id
+      FROM bookings
+      WHERE slot_id = ${id}
+      LIMIT 1
+    `;
+
+    if (booking) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This time slot has bookings and cannot be deleted. Deactivate it instead."
       });
     }
 
