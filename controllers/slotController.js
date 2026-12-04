@@ -84,16 +84,65 @@ export async function getAvailableSlots(req, res) {
 
     const slots = await sql`
       SELECT
-        *,
-        CASE
-          WHEN status = 'available' THEN false
-          ELSE true
-        END AS is_booked
+        id,
+        turf_id,
+        court_id,
+        to_char(slot_date::date, 'YYYY-MM-DD') AS slot_date,
+        start_time,
+        end_time,
+        price,
+        status,
+        (status <> 'available') AS is_booked
       FROM turf_slots
       WHERE turf_id = ${turf_id}
       AND court_id = ${court_id}
-      AND slot_date = ${date}
+      AND slot_date::date = ${date}::date
       ORDER BY start_time ASC
+    `;
+
+    res.json({
+      success: true,
+      count: slots.length,
+      slots
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      message: "Server error"
+    });
+  }
+}
+
+export async function getUpcomingSlots(req, res) {
+  try {
+    const { turf_id, court_id } = req.query;
+    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 90);
+
+    if (!turf_id || !court_id) {
+      return res.status(400).json({
+        success: false,
+        message: "Turf ID and court ID are required"
+      });
+    }
+
+    const slots = await sql`
+      SELECT
+        id,
+        turf_id,
+        court_id,
+        to_char(slot_date::date, 'YYYY-MM-DD') AS slot_date,
+        start_time,
+        end_time,
+        price,
+        status,
+        (status <> 'available') AS is_booked
+      FROM turf_slots
+      WHERE turf_id = ${turf_id}
+      AND court_id = ${court_id}
+      AND slot_date::date >= (NOW() AT TIME ZONE 'Africa/Nairobi')::date
+      AND slot_date::date < (NOW() AT TIME ZONE 'Africa/Nairobi')::date + ${days}::int
+      ORDER BY slot_date::date ASC, start_time ASC
     `;
 
     res.json({
