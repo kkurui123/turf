@@ -82,6 +82,17 @@ export async function getAvailableSlots(req, res) {
       });
     }
 
+    // Release slots stuck in 'pending' for over 15 minutes with no paid booking
+    await sql`
+      UPDATE turf_slots ts
+      SET status = 'available'
+      FROM bookings b
+      WHERE ts.id = b.slot_id
+      AND ts.status = 'pending'
+      AND b.payment_status = 'pending'
+      AND b.created_at < NOW() - INTERVAL '15 minutes'
+    `;
+
     const slots = await sql`
       SELECT
         id,
@@ -125,6 +136,17 @@ export async function getUpcomingSlots(req, res) {
         message: "Turf ID and court ID are required"
       });
     }
+
+    // Release slots stuck in 'pending' for over 15 minutes with no paid booking
+    await sql`
+      UPDATE turf_slots ts
+      SET status = 'available'
+      FROM bookings b
+      WHERE ts.id = b.slot_id
+      AND ts.status = 'pending'
+      AND b.payment_status = 'pending'
+      AND b.created_at < NOW() - INTERVAL '15 minutes'
+    `;
 
     const slots = await sql`
       SELECT
