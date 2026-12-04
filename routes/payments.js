@@ -1,4 +1,5 @@
 import express from "express";
+import crypto from "crypto";
 import { sql } from "../db.js";
 import { protect } from "../middleware/auth.js";
 
@@ -29,6 +30,80 @@ async function paystackRequest(path, method, body = null) {
   return data;
 }
 
+async function confirmPayment(reference, userId = null) {
+  const paystackData = await paystackRequest(
+    `/transaction/verify/${encodeURIComponent(reference)}`,
+    "GET"
+  );
+
+  const payment = paystackData.data;
+
+  if (payment.status !== "success") {
+    return {
+      ok: false,
+      status: 400,
+      message: "Payment was not successful"
+    };
+  }
+
+  const [booking] = userId
+    ? await sql`
+        SELECT *
+        FROM bookings
+        WHERE paystack_reference = ${reference}
+        AND user_id = ${userId}
+      `
+    : await sql`
+        SELECT *
+        FROM bookings
+        WHERE paystack_reference = ${reference}
+      `;
+
+  if (!booking) {
+    return {
+      ok: false,
+      status: 404,
+      message: "Booking not found"
+    };
+  }
+
+  const expectedAmount = Math.round(Number(booking.total_amount) * 100);
+
+  if (Number(payment.amount) !== expectedAmount) {
+    console.error(
+      `Amount mismatch for ${reference}: paid ${payment.amount}, expected ${expectedAmount}`
+    );
+
+    return {
+      ok: false,
+      status: 400,
+      message: "Payment amount does not match the booking"
+    };
+  }
+
+  if (booking.payment_status === "paid") {
+    return { ok: true, booking };
+  }
+
+  const [updatedBooking] = await sql`
+    UPDATE bookings
+    SET payment_status = 'paid',
+        booking_status = 'confirmed'
+    WHERE id = ${booking.id}
+    RETURNING *
+  `;
+
+  if (updatedBooking.slot_id) {
+    await sql`
+      UPDATE turf_slots
+      SET status = 'booked'
+      WHERE id = ${updatedBooking.slot_id}
+    `;
+  }
+
+  return { ok: true, booking: updatedBooking };
+}
+
 // =========================================
 // INITIALIZE PAYSTACK PAYMENT
 // POST /api/payments/initialize/:bookingId
@@ -57,14 +132,14 @@ router.post("/initialize/:bookingId", protect, async (req, res) => {
       });
     }
 
-    const amountInKobo = Math.round(Number(booking.total_amount) * 100);
+    const amountInSubunit = Math.round(Number(booking.total_amount) * 100);
 
     const paystackData = await paystackRequest(
       "/transaction/initialize",
       "POST",
       {
         email: req.user.email,
-        amount: amountInKobo,
+        amount: amountInSubunit,
         reference: booking.booking_code,
         callback_url: `${process.env.FRONTEND_URL}/payment/callback`,
         metadata: {
@@ -105,46 +180,19 @@ router.post("/initialize/:bookingId", protect, async (req, res) => {
 // =========================================
 router.get("/verify/:reference", protect, async (req, res) => {
   try {
-    const paystackData = await paystackRequest(
-      `/transaction/verify/${req.params.reference}`,
-      "GET"
-    );
+    const result = await confirmPayment(req.params.reference, req.user.id);
 
-    const payment = paystackData.data;
-
-    if (payment.status !== "success") {
-      return res.status(400).json({
+    if (!result.ok) {
+      return res.status(result.status).json({
         success: false,
-        message: "Payment was not successful"
+        message: result.message
       });
     }
-
-    const [booking] = await sql`
-      UPDATE bookings
-      SET payment_status = 'paid',
-          booking_status = 'confirmed'
-      WHERE paystack_reference = ${req.params.reference}
-      AND user_id = ${req.user.id}
-      RETURNING *
-    `;
-
-    if (!booking) {
-      return res.status(404).json({
-        success: false,
-        message: "Booking not found"
-      });
-    }
-
-    await sql`
-      UPDATE turf_slots
-      SET status = 'booked'
-      WHERE id = ${booking.slot_id}
-    `;
 
     res.json({
       success: true,
       message: "Payment successful",
-      booking
+      booking: result.booking
     });
   } catch (error) {
     console.error("Paystack verify error:", error);
@@ -153,6 +201,43 @@ router.get("/verify/:reference", protect, async (req, res) => {
       success: false,
       message: error.message || "Could not verify payment"
     });
+  }
+});
+
+// =========================================
+// PAYSTACK WEBHOOK
+// POST /api/payments/webhook
+// Access: Paystack only
+// =========================================
+router.post("/webhook", async (req, res) => {
+  try {
+    const key = process.env.PAYSTACK_SECRET_KEY || "";
+
+    if (key.startsWith("sk_")) {
+      const raw = req.rawBody || JSON.stringify(req.body);
+      const hash = crypto.createHmac("sha512", key).update(raw).digest("hex");
+
+      if (hash !== req.headers["x-paystack-signature"]) {
+        return res.status(401).send("Invalid signature");
+      }
+    }
+
+    const event = req.body;
+
+    if (event?.event !== "charge.success" || !event?.data?.reference) {
+      return res.sendStatus(200);
+    }
+
+    const result = await confirmPayment(event.data.reference);
+
+    if (!result.ok) {
+      console.error("Webhook not confirmed:", result.message);
+    }
+
+    res.sendStatus(200);
+  } catch (error) {
+    console.error("Paystack webhook error:", error);
+    res.sendStatus(500);
   }
 });
 
