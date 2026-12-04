@@ -232,6 +232,64 @@ router.post("/cancel/:bookingId", protect, async (req, res) => {
 });
 
 // =========================================
+// CANCEL UNPAID BOOKING BY REFERENCE
+// POST /api/payments/cancel-reference/:reference
+// Access: Logged-in user
+// =========================================
+router.post("/cancel-reference/:reference", protect, async (req, res) => {
+  try {
+    const [booking] = await sql`
+      SELECT *
+      FROM bookings
+      WHERE paystack_reference = ${req.params.reference}
+      AND user_id = ${req.user.id}
+    `;
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found"
+      });
+    }
+
+    if (booking.payment_status === "paid") {
+      return res.status(400).json({
+        success: false,
+        message: "This booking is already paid and cannot be cancelled"
+      });
+    }
+
+    await sql`
+      UPDATE bookings
+      SET payment_status = 'failed',
+          booking_status = 'cancelled'
+      WHERE id = ${booking.id}
+    `;
+
+    if (booking.slot_id) {
+      await sql`
+        UPDATE turf_slots
+        SET status = 'available'
+        WHERE id = ${booking.slot_id}
+        AND status = 'pending'
+      `;
+    }
+
+    res.json({
+      success: true,
+      message: "Booking cancelled and slot released"
+    });
+  } catch (error) {
+    console.error("Cancel booking by reference error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: error.message || "Could not cancel booking"
+    });
+  }
+});
+
+// =========================================
 // VERIFY PAYSTACK PAYMENT
 // GET /api/payments/verify/:reference
 // Access: Logged-in user
